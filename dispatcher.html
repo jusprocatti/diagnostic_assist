@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diagnostic Assist - Dispatcher</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #17212b;
+      background: #f2f5f8;
+    }
+    body { margin: 0; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem max(1rem, calc((100% - 900px) / 2));
+      background: #153b5b;
+      color: white;
+    }
+    h1 { margin: 0; font-size: 1.2rem; }
+    a { color: inherit; }
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    button {
+      padding: .6rem .9rem;
+      border: 0;
+      border-radius: 7px;
+      background: #1769aa;
+      color: white;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .case {
+      margin: 1rem 0;
+      padding: 1rem;
+      border: 1px solid #d5dee6;
+      border-radius: 10px;
+      background: white;
+    }
+    .case h2 { margin: 0 0 .7rem; font-size: 1.05rem; }
+    .case p { margin: .45rem 0; }
+    .causes { padding-left: 1.25rem; }
+    #status { color: #526170; }
+    #error { color: #a32121; }
+    @media (max-width: 520px) {
+      header { align-items: flex-start; flex-direction: column; }
+      main { margin: 1rem auto; }
+      .toolbar { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Dispatcher cases</h1>
+    <a href="/">Customer chat</a>
+  </header>
+  <main>
+    <div class="toolbar">
+      <p>Completed customer conversations and their analysis.</p>
+      <button id="refresh" type="button">Refresh cases</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="error" role="alert"></p>
+    <section id="cases" aria-label="Dispatcher case list"></section>
+  </main>
+  <script>
+    const casesContainer = document.getElementById("cases");
+    const statusBox = document.getElementById("status");
+    const errorBox = document.getElementById("error");
+
+    function addText(parent, tag, text, className) {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      if (className) element.className = className;
+      parent.appendChild(element);
+      return element;
+    }
+
+    function renderCase(item) {
+      const card = document.createElement("article");
+      card.className = "case";
+      addText(card, "h2", `${item.equipment_family} - ${item.conversation_id}`);
+      addText(card, "p", `Customer description: ${item.description}`);
+      if (item.customer_answers.length) {
+        addText(card, "p", `Customer answers: ${item.customer_answers.join(" | ")}`);
+      }
+      addText(card, "p", `Urgency: ${item.urgency.level} - ${item.urgency.reason}`);
+      addText(card, "h3", "Ranked causes");
+      const causes = document.createElement("ul");
+      causes.className = "causes";
+      for (const cause of item.ranked_causes) {
+        const probability = `${Math.round(cause.probability * 100)}%`;
+        const count = cause.case_count ? ` (${cause.case_count} similar case(s))` : "";
+        addText(causes, "li", `${cause.cause} - ${probability}${count}`);
+      }
+      card.appendChild(causes);
+      if (item.van_load.length) {
+        addText(card, "p", `Recommended van load: ${item.van_load.join(", ")}`);
+      }
+      return card;
+    }
+
+    async function loadCases() {
+      errorBox.textContent = "";
+      statusBox.textContent = "Loading cases…";
+      try {
+        const response = await fetch("/dispatcher/cases");
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "Could not load cases.");
+        casesContainer.replaceChildren();
+        for (const item of payload.cases) {
+          casesContainer.appendChild(renderCase(item));
+        }
+        statusBox.textContent = payload.cases.length
+          ? `${payload.cases.length} case(s)`
+          : "No customer cases have been submitted yet.";
+      } catch (error) {
+        statusBox.textContent = "";
+        errorBox.textContent = error.message;
+      }
+    }
+
+    document.getElementById("refresh").addEventListener("click", loadCases);
+    loadCases();
+  </script>
+</body>
+</html>
