@@ -5,7 +5,8 @@ Field-service diagnostic support prototype with customer chat intake, targeted f
 ## Features
 
 - Customer chat in the browser: choose an equipment family, describe the issue, and answer up to three follow-up questions.
-- Dispatcher view with customer details, ranked causes, matching cases, recommended van-load parts, and an urgency suggestion.
+- Customer chat interface and follow-up questions are available in English, French, and German. Common French and German equipment symptoms are normalized for rule-based matching, while the original customer wording is retained for the dispatcher.
+- Dispatcher view with customer details in English, ranked causes, similar-case IDs and summaries, recommended van-load parts, and an urgency suggestion.
 - JSON API and interactive API documentation.
 - Command-line analysis for sample cases.
 
@@ -28,7 +29,21 @@ Open these pages while the server is running:
 - Dispatcher view: <http://127.0.0.1:8000/dispatcher>
 - API documentation: <http://127.0.0.1:8000/docs>
 
-The chat asks questions one at a time. After the final answer, it submits the analyzed case to the dispatcher queue. Refresh the dispatcher view to see new cases.
+The chat asks questions one at a time. After the final answer, the customer immediately sees a submission confirmation while analysis runs in the background. The dispatcher view refreshes automatically and shows the case as processing until the analysis is ready.
+
+## Gemini enrichment
+
+The rule-based analysis always runs. To add a Gemini-generated dispatcher brief with supporting evidence, safe follow-up checks, and uncertainties:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+python -m uvicorn app:app --reload
+```
+
+Set `GEMINI_API_KEY` in `.env` using a key created in [Google AI Studio](https://aistudio.google.com/apikey). `GEMINI_MODEL` is optional and defaults to `gemini-4-hydrogen`, which currently offers free-tier input/output tokens; overriding the model may change eligibility or pricing. The app also accepts these values from the process environment. Keep real keys in `.env`; it is excluded from Git. Without a key or explicit customer-data approval, cases still receive the existing rule-based analysis and the dispatcher view indicates Gemini is disabled. Transient Gemini errors (including HTTP 503) are retried up to three times. If enrichment still fails, the customer chat completes with the rule-based analysis and the dispatcher view marks Gemini as unavailable.
+
+Gemini enrichment is disabled until `GEMINI_ALLOW_CUSTOMER_DATA=true` is explicitly set. When enabled, the case description, customer answers, retrieved matching-case symptoms and resolutions, and the rule-based analysis are sent to Google's Gemini API. The request disables stored interaction state (`store=False`), but customer data is still transmitted to Google for processing. Google's [free tier terms](https://ai.google.dev/gemini-api/docs/pricing) state that submitted content may be used to improve its products. Review those terms and your organization's privacy requirements before opting in. The free tier has usage limits; check your active limits in [Google AI Studio](https://aistudio.google.com/rate-limit).
 
 ## API
 
@@ -59,7 +74,7 @@ Start a conversation by sending the equipment family and the customer's first me
 }
 ```
 
-Repeat until the response status is `sent_to_dispatcher`. The customer response does not include ranked causes; the completed analysis is available through the dispatcher endpoints.
+Repeat until the response status is `processing`. The customer response does not include ranked causes; the completed analysis appears automatically in the dispatcher view and is available through the dispatcher endpoints.
 
 ## Command line
 
@@ -85,7 +100,10 @@ python -m unittest -v
 
 ## Prototype limitations
 
-- Cases are loaded from `sample_cases.json`. Retrieval uses token similarity and error-code matching; question selection and urgency suggestions use rules.
+- Cases are loaded from `sample_cases.json`. Retrieval uses token similarity and error-code matching; question selection and urgency suggestions use rules. Gemini adds dispatcher context but does not replace the ranked causes or probabilities.
+- French and German diagnostic normalization covers common equipment symptoms and safety cues; uncommon phrasing may not match the English-based case corpus as well.
+- Dispatcher text uses local phrase translations for supported French and German symptom descriptions and sample-case resolutions; unrecognized wording may need a human translation.
 - Conversation state and the dispatcher queue are held in memory and are cleared when the server restarts.
 - The dispatcher view is not authenticated. This prototype is intended for local evaluation, not production use with real customer data.
+- Gemini output can be inaccurate and must be reviewed by a dispatcher; it is not a substitute for technician judgment.
 - The sample data and resulting suggestions are not a substitute for technician judgment.
