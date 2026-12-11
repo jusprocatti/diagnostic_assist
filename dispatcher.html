@@ -72,6 +72,7 @@
     const casesContainer = document.getElementById("cases");
     const statusBox = document.getElementById("status");
     const errorBox = document.getElementById("error");
+    let loadingCases = false;
 
     function addText(parent, tag, text, className) {
       const element = document.createElement(tag);
@@ -89,6 +90,14 @@
       if (item.customer_answers.length) {
         addText(card, "p", `Customer answers: ${item.customer_answers.join(" | ")}`);
       }
+      if (item.case_status === "processing") {
+        addText(card, "p", "Analysis in progress. This case will update automatically.");
+        return card;
+      }
+      if (item.case_status === "failed") {
+        addText(card, "p", item.message);
+        return card;
+      }
       addText(card, "p", `Urgency: ${item.urgency.level} - ${item.urgency.reason}`);
       addText(card, "h3", "Ranked causes");
       const causes = document.createElement("ul");
@@ -99,13 +108,56 @@
         addText(causes, "li", `${cause.cause} - ${probability}${count}`);
       }
       card.appendChild(causes);
+      if (item.matching_cases && item.matching_cases.length) {
+        addText(card, "h3", "Similar cases");
+        const similarCases = document.createElement("ul");
+        for (const similarCase of item.matching_cases) {
+          const description = similarCase.customer_description || "";
+          const resolution = similarCase.resolution_text
+            ? ` — ${similarCase.resolution_text}`
+            : "";
+          addText(
+            similarCases,
+            "li",
+            `${similarCase.case_id}: ${description}${resolution}`,
+          );
+        }
+        card.appendChild(similarCases);
+      }
       if (item.van_load.length) {
         addText(card, "p", `Recommended van load: ${item.van_load.join(", ")}`);
+      }
+      const enrichment = item.gemini_enrichment;
+      if (enrichment && enrichment.status === "complete") {
+        addText(card, "h3", `Gemini dispatcher brief (${enrichment.model})`);
+        addText(card, "p", enrichment.dispatcher_summary);
+        addInsightList(card, "Supporting evidence", enrichment.supporting_evidence);
+        addInsightList(card, "Recommended checks", enrichment.recommended_checks);
+        addInsightList(card, "Uncertainties", enrichment.uncertainties);
+      } else {
+        const status = enrichment && enrichment.status;
+        let message = "Gemini enrichment was not configured when this case was analyzed.";
+        if (status === "disabled_data_consent") {
+          message = "Gemini is disabled until customer-data use is explicitly approved.";
+        } else if (status === "unavailable") {
+          message = enrichment.message;
+        }
+        addText(card, "p", message);
       }
       return card;
     }
 
+    function addInsightList(parent, title, values) {
+      if (!values.length) return;
+      addText(parent, "h4", title);
+      const list = document.createElement("ul");
+      for (const value of values) addText(list, "li", value);
+      parent.appendChild(list);
+    }
+
     async function loadCases() {
+      if (loadingCases) return;
+      loadingCases = true;
       errorBox.textContent = "";
       statusBox.textContent = "Loading cases…";
       try {
@@ -122,11 +174,14 @@
       } catch (error) {
         statusBox.textContent = "";
         errorBox.textContent = error.message;
+      } finally {
+        loadingCases = false;
       }
     }
 
     document.getElementById("refresh").addEventListener("click", loadCases);
     loadCases();
+    setInterval(loadCases, 4000);
   </script>
 </body>
 </html>

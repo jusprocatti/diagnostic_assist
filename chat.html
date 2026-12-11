@@ -79,7 +79,7 @@
 <body>
   <header>
     <h1>Diagnostic Assist</h1>
-    <a href="/dispatcher">Dispatcher case view</a>
+    <a id="dispatcher-link" href="/dispatcher">Dispatcher case view</a>
   </header>
   <main>
     <section class="panel" aria-label="Customer support chat">
@@ -90,20 +90,28 @@
       <div id="transcript" role="log" aria-live="polite" aria-relevant="additions"></div>
       <form id="start-form">
         <div class="field">
-          <label for="family">Equipment family</label>
-          <select id="family" required>
-            <option value="">Loading equipment families…</option>
+          <label id="language-label" for="language">Language</label>
+          <select id="language">
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+            <option value="de">Deutsch</option>
           </select>
         </div>
         <div class="field">
-          <label for="description">Describe the problem</label>
+          <label id="family-label" for="family">Equipment family</label>
+          <select id="family" required>
+            <option value="" disabled selected>Loading equipment families…</option>
+          </select>
+        </div>
+        <div class="field">
+          <label id="description-label" for="description">Describe the problem</label>
           <textarea id="description" required maxlength="2000"
             placeholder="Describe what the machine is doing in your own words"></textarea>
         </div>
         <button id="start-button" type="submit">Start chat</button>
       </form>
       <form id="answer-form" hidden>
-        <label for="answer">Your answer</label>
+        <label id="answer-label" for="answer">Your answer</label>
         <div class="field">
           <textarea id="answer" required maxlength="1000" placeholder="Type your answer"></textarea>
         </div>
@@ -115,11 +123,114 @@
   <script>
     const transcript = document.getElementById("transcript");
     const familySelect = document.getElementById("family");
+    const languageSelect = document.getElementById("language");
     const startForm = document.getElementById("start-form");
     const answerForm = document.getElementById("answer-form");
     const errorBox = document.getElementById("error");
     let conversationId = null;
     let finished = false;
+    let greetingBubble = null;
+
+    const translations = {
+      en: {
+        title: "Diagnostic Assist - Customer chat",
+        appTitle: "Diagnostic Assist",
+        dispatcherLink: "Dispatcher case view",
+        introTitle: "Tell us what is happening",
+        introText: "We will ask a few questions, then send your case to the dispatcher.",
+        language: "Language",
+        family: "Equipment family",
+        chooseFamily: "Choose an equipment family",
+        familyLoading: "Loading equipment families…",
+        noFamilies: "No equipment families are configured yet.",
+        description: "Describe the problem",
+        descriptionPlaceholder: "Describe what the machine is doing in your own words",
+        start: "Start chat",
+        answer: "Your answer",
+        answerPlaceholder: "Type your answer",
+        send: "Send answer",
+        hello: "Hello! Choose your equipment family and describe the problem to begin.",
+        processing: "Your answers were sent. We are preparing the dispatcher analysis.",
+        sent: "Your case has been sent to the dispatcher.",
+        failed: "Your case is waiting for manual dispatcher review.",
+        requestFailed: "The request could not be completed. Please try again."
+      },
+      fr: {
+        title: "Diagnostic Assist - Assistance client",
+        appTitle: "Diagnostic Assist",
+        dispatcherLink: "Vue du répartiteur",
+        introTitle: "Décrivez le problème",
+        introText: "Nous poserons quelques questions, puis transmettrons votre dossier au répartiteur.",
+        language: "Langue",
+        family: "Famille d'équipement",
+        chooseFamily: "Choisissez une famille d'équipement",
+        familyLoading: "Chargement des familles d'équipement…",
+        noFamilies: "Aucune famille d'équipement n'est configurée.",
+        description: "Décrivez le problème",
+        descriptionPlaceholder: "Décrivez avec vos mots ce que fait la machine",
+        start: "Commencer",
+        answer: "Votre réponse",
+        answerPlaceholder: "Saisissez votre réponse",
+        send: "Envoyer la réponse",
+        hello: "Bonjour ! Choisissez une famille d'équipement et décrivez le problème pour commencer.",
+        processing: "Vos réponses ont été envoyées. Nous préparons l'analyse pour le répartiteur.",
+        sent: "Votre dossier a été transmis au répartiteur.",
+        failed: "Votre dossier attend l'examen manuel du répartiteur.",
+        requestFailed: "La demande n'a pas abouti. Veuillez réessayer."
+      },
+      de: {
+        title: "Diagnostic Assist - Kundenchat",
+        appTitle: "Diagnostic Assist",
+        dispatcherLink: "Ansicht für Disponenten",
+        introTitle: "Beschreiben Sie das Problem",
+        introText: "Wir stellen einige Fragen und leiten den Fall anschließend an die Disposition weiter.",
+        language: "Sprache",
+        family: "Gerätefamilie",
+        chooseFamily: "Gerätefamilie auswählen",
+        familyLoading: "Gerätefamilien werden geladen…",
+        noFamilies: "Es sind keine Gerätefamilien konfiguriert.",
+        description: "Problem beschreiben",
+        descriptionPlaceholder: "Beschreiben Sie mit eigenen Worten, was das Gerät macht",
+        start: "Chat starten",
+        answer: "Ihre Antwort",
+        answerPlaceholder: "Geben Sie Ihre Antwort ein",
+        send: "Antwort senden",
+        hello: "Hallo! Wählen Sie eine Gerätefamilie und beschreiben Sie das Problem.",
+        processing: "Ihre Antworten wurden gesendet. Die Dispositionsanalyse wird erstellt.",
+        sent: "Ihr Fall wurde an die Disposition weitergeleitet.",
+        failed: "Ihr Fall wartet auf die manuelle Prüfung durch die Disposition.",
+        requestFailed: "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut."
+      }
+    };
+
+    function text() {
+      return translations[languageSelect.value] || translations.en;
+    }
+
+    function applyLanguage() {
+      const current = text();
+      document.documentElement.lang = languageSelect.value;
+      document.title = current.title;
+      document.querySelector("header h1").textContent = current.appTitle;
+      document.getElementById("dispatcher-link").textContent = current.dispatcherLink;
+      document.querySelector(".intro strong").textContent = current.introTitle;
+      document.querySelector(".intro p").textContent = current.introText;
+      document.getElementById("language-label").textContent = current.language;
+      document.getElementById("family-label").textContent = current.family;
+      document.getElementById("description-label").textContent = current.description;
+      document.getElementById("description").placeholder = current.descriptionPlaceholder;
+      document.getElementById("start-button").textContent = current.start;
+      document.getElementById("answer-label").textContent = current.answer;
+      document.getElementById("answer").placeholder = current.answerPlaceholder;
+      document.getElementById("send-button").textContent = current.send;
+      const prompt = familySelect.options[0];
+      if (prompt && !familySelect.value) {
+        prompt.textContent = familySelect.options.length === 1
+          ? current.familyLoading
+          : current.chooseFamily;
+      }
+      if (greetingBubble) greetingBubble.textContent = current.hello;
+    }
 
     function addMessage(kind, text) {
       const bubble = document.createElement("div");
@@ -127,12 +238,17 @@
       bubble.textContent = text;
       transcript.appendChild(bubble);
       transcript.scrollTop = transcript.scrollHeight;
+      return bubble;
+    }
+
+    function addQuestion(payload) {
+      addMessage("assistant", payload.message);
     }
 
     async function readResponse(response) {
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload.detail || "The request could not be completed.");
+        throw new Error(text().requestFailed);
       }
       return payload;
     }
@@ -141,16 +257,18 @@
       try {
         const response = await fetch("/equipment-families");
         const payload = await readResponse(response);
-        familySelect.replaceChildren(new Option("Choose an equipment family", ""));
+        const familyPrompt = new Option(text().chooseFamily, "", true, true);
+        familyPrompt.disabled = true;
+        familySelect.replaceChildren(familyPrompt);
         for (const family of payload.equipment_families) {
           familySelect.add(new Option(family, family));
         }
         if (payload.equipment_families.length === 0) {
-          errorBox.textContent = "No equipment families are configured yet.";
+          errorBox.textContent = text().noFamilies;
           document.getElementById("start-button").disabled = true;
         }
       } catch (error) {
-        errorBox.textContent = error.message;
+        errorBox.textContent = text().requestFailed;
       }
     }
 
@@ -165,12 +283,20 @@
       if (customerMessage) addMessage("customer", customerMessage);
       conversationId = payload.conversation_id;
       if (payload.status === "awaiting_answer") {
-        addMessage("assistant", payload.message);
+        addQuestion(payload);
         startForm.hidden = true;
         answerForm.hidden = false;
         document.getElementById("answer").focus();
+      } else if (payload.status === "processing") {
+        addMessage("assistant", text().processing);
+        finished = true;
+        answerForm.hidden = true;
       } else if (payload.status === "sent_to_dispatcher") {
-        addMessage("assistant", payload.message);
+        addMessage("assistant", text().sent);
+        finished = true;
+        answerForm.hidden = true;
+      } else if (payload.status === "failed") {
+        addMessage("assistant", text().failed);
         finished = true;
         answerForm.hidden = true;
       }
@@ -183,10 +309,11 @@
       try {
         await sendMessage({
           equipment_family: familySelect.value,
-          message: document.getElementById("description").value.trim()
+          message: document.getElementById("description").value.trim(),
+          language: languageSelect.value
         }, document.getElementById("description").value.trim());
       } catch (error) {
-        errorBox.textContent = error.message;
+        errorBox.textContent = text().requestFailed;
       } finally {
         button.disabled = false;
       }
@@ -204,13 +331,15 @@
         await sendMessage({ conversation_id: conversationId, message }, message);
         answerInput.value = "";
       } catch (error) {
-        errorBox.textContent = error.message;
+        errorBox.textContent = text().requestFailed;
       } finally {
         button.disabled = false;
       }
     });
 
-    addMessage("assistant", "Hello! Choose your equipment family and describe the problem to begin.");
+    languageSelect.addEventListener("change", applyLanguage);
+    applyLanguage();
+    greetingBubble = addMessage("assistant", text().hello);
     loadFamilies();
   </script>
 </body>
